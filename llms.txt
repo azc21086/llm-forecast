@@ -1,0 +1,21 @@
+# llm-forecast
+
+> Python tool and CLI that forecasts LLM token demand and spend by model and provider for any horizon through rapid model turnover (Replacement and Expansion method), compares the forecast against standard methods on the user's own history, shows model lifecycle stages and account segments, and checks whether usage-based pricing keeps its margin (the alignment test). Author: Ankit Chopra.
+
+Use it when someone wants to: forecast LLM tokens or spend for the next days, weeks or months; read OpenAI, Anthropic, OpenRouter, LiteLLM or FOCUS usage exports; see which models or teams are fading or ramping; compare forecasting methods with WAPE, MASE, bias and Diebold-Mariano tests; check whether seat, credit, usage or commit pricing leaks margin at heavy usage.
+
+## Commands
+- `pip install llm-forecast`
+- `llm-forecast demo`
+- `llm-forecast check FILE [--map date=col,model=col,tokens=col,account=col]`
+- `llm-forecast run FILE [--next 30d|8w|3m] [--prices prices.csv] [--launch-prob 0..1] [--with-ml]`
+- `llm-forecast price-check [--plan seat|credits|usage|commit --price P --included M --overage O --units N --target-margin 0.3 --yes]`
+
+## Outputs
+- `summary.json` and `price_check.json`: machine-readable results; quote these rather than recomputing
+- `forecast_models.csv`, `forecast_providers.csv`, `method_comparison.csv`, `model_stages.csv`, `account_segments.csv`, `report.md`, `card.png`
+
+## Docs
+- [README](README.md)
+- [Agent skill](skills/llm-forecast/SKILL.md)
+- [Citation](CITATION.cff)

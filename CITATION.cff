@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it and the method papers below."
+title: "llm-forecast: LLM token and spend forecasting through model turnover, with method comparison, lifecycle and account segments, and a price check"
+type: software
+version: 0.1.0
+date-released: 2026-12-02
+license: MIT
+repository-code: "https://github.com/azc21086/llm-forecast"
+authors:
+  - family-names: Chopra
+    given-names: Ankit
+    orcid: "https://orcid.org/0009-0003-2572-2050"
+keywords:
+  - LLM token forecasting
+  - LLMOps
+  - usage-based pricing
+  - FP&A
+  - FinOps
+  - margin
+references:
+  - type: article
+    title: "Replacement and Expansion: Forecasting LLM Token Demand Under Rapid Model Turnover"
+    authors:
+      - family-names: Chopra
+        given-names: Ankit
+    journal: "IEEE Access (under review)"
+    year: 2026
+  - type: software
+    title: "Companion code: Replacement and Expansion"
+    authors:
+      - family-names: Chopra
+        given-names: Ankit
+    doi: "10.5281/zenodo.24575344"
+    year: 2026
+  - type: article
+    title: "Financial Planning for Agentic AI Systems: Managing Volatility in the Age of Autonomy"
+    authors:
+      - family-names: Chopra
+        given-names: Ankit
+    journal: "California Management Review Insights"
+    year: 2026
+    month: 2

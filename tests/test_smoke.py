@@ -1,0 +1,95 @@
+import json
+import math
+import os
+from importlib import resources
+
+import pandas as pd
+
+from llm_forecast import account_segments, forecast_tokens, load_tokens
+from llm_forecast.cli import main
+from llm_forecast.forecast import diebold_mariano, parse_horizon
+from llm_forecast.price import Plan, break_even, run_price_check
+
+SAMPLE = str(resources.files("llm_forecast") / "data" / "sample_usage_log.csv.gz")
+
+
+def test_horizon_parsing():
+    assert parse_horizon("28d") == 28
+    assert parse_horizon("8w") == 56
+    assert parse_horizon("3m") == 91
+    assert parse_horizon(14) == 14
+
+
+def test_sample_reads_as_litellm_with_accounts():
+    df = load_tokens(SAMPLE)
+    assert "litellm" in df.attrs["sources"]
+    assert df["account"].nunique() == 40
+
+
+def test_forecast_bounds_comparison_and_stages():
+    df = load_tokens(SAMPLE)
+    for h in ("7d", "28d", "8w"):
+        r = forecast_tokens(df, h, compare=(h == "28d"))
+        m = r.models
+        assert (m["low"] <= m["forecast"] + 1e-6).all() and (m["forecast"] <= m["high"] + 1e-6).all()
+        t = r.total
+        assert t["tokens_low"] <= t["tokens_forecast"] <= t["tokens_high"]
+    r = forecast_tokens(df, "28d")
+    keys = set(r.comparison["key"])
+    assert {"framework", "recent_level", "avg28", "holt_winters", "linear_trend"} <= keys
+    assert abs(r.providers["replacement"]).max() < 1e-3 * r.providers["forecast"].max()
+    assert set(r.stages["stage"]) == {"New", "Young", "Ramping", "Fading", "Sibling launched", "Mature"}
+    assert r.stages["models_now"].sum() == r.params["models"]
+
+
+def test_account_segments():
+    a = account_segments(load_tokens(SAMPLE), 28)
+    assert list(a["table"]["segment"]) == ["Steady, heavy", "Steady, mid-size", "Intermittent", "Declining", "Ramping"]
+    assert abs(a["table"]["share_of_volume"].sum() - 1) < 1e-6
+
+
+def test_dm_equal_losses_is_none():
+    assert diebold_mariano([1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 5, 6, 7, 8, 9], 4) is None
+
+
+def test_price_check_statuses():
+    seat = Plan(kind="seat", price=30, cost=3.0, target_margin=0.3)
+    assert break_even(seat) == 10
+    assert run_price_check(seat, 2, 4, 9).status == "LEAK"
+    assert run_price_check(seat, 1, 2, 4).status == "WATCH"
+    assert run_price_check(seat, 6, 12, 24).status == "UNDERPRICED"
+    credits = Plan(kind="credits", price=30, included=5, overage=5, cost=3.0, target_margin=0.3)
+    assert run_price_check(credits, 3, 6, 12).status == "ALIGNED"
+    usage = Plan(kind="usage", overage=3.5, cost=3.0, target_margin=0.3)
+    assert run_price_check(usage, 1, 2, 4).status == "AT RISK"
+
+
+def test_openai_json_and_dayfirst_mapping(tmp_path):
+    buckets = [{"object": "bucket", "start_time": 1767225600 + 86400 * d, "results": [
+        {"object": "organization.usage.completions.result", "input_tokens": 1000 + d, "output_tokens": 200,
+         "num_model_requests": 3, "model": "gpt-4.1"}]} for d in range(60)]
+    p = tmp_path / "openai.json"
+    p.write_text(json.dumps({"data": buckets}))
+    df = load_tokens(str(p))
+    assert df["provider"].unique().tolist() == ["openai"]
+    assert df["tokens"].iloc[0] == 1200
+    c = tmp_path / "custom.csv"
+    pd.DataFrame({"usage_day": ["13/01/2026", "14/01/2026"], "engine": ["m1", "m1"], "units": [5, 7]}).to_csv(c, index=False)
+    df = load_tokens(str(c), mapping={"date": "usage_day", "model": "engine", "tokens": "units"})
+    assert df["date"].min() == pd.Timestamp("2026-01-13")
+
+
+def test_demo_cli(tmp_path):
+    main(["demo", "--out", str(tmp_path)])
+    for f in ("llm_forecast/summary.json", "llm_forecast/method_comparison.csv", "llm_forecast/account_segments.csv",
+              "llm_forecast/card.png", "price_check/price_check.json"):
+        assert os.path.exists(tmp_path / f)
+    pc = json.load(open(tmp_path / "price_check/price_check.json"))
+    assert pc["status"] in {"LEAK", "WATCH", "AT RISK", "ALIGNED", "UNDERPRICED"}
+    assert math.isfinite(pc["margin_pct"]["expected"])
+
+
+def test_cite(capsys):
+    main(["cite"])
+    out = capsys.readouterr().out
+    assert "Replacement and Expansion" in out and "@software" in out

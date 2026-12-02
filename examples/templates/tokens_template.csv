@@ -1,0 +1,3 @@
+date,model,tokens,cost,team
+2026-11-01,gpt-4.1,1250000000,3100.00,search
+2026-11-01,claude-sonnet-4-5,830000000,2900.00,support-bot
