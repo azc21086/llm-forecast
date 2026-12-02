@@ -7,7 +7,7 @@ name = "llm-forecast"
 version = "0.1.0"
 description = "Forecast LLM tokens and spend through model turnover, compare against standard methods on your own history, and check whether your pricing keeps its margin."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Ankit Chopra" }]
 keywords = ["llm", "token forecasting", "finops", "fp&a", "pricing", "margin", "forecasting", "llmops", "focus"]
