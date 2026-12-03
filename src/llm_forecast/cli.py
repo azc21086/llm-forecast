@@ -250,7 +250,7 @@ def cmd_demo(args):
 def _data_args(p):
     p.add_argument("data", nargs="+", help="usage file(s), a folder or a pattern (CSV, CSV.GZ, Excel, Parquet, JSON)")
     p.add_argument("--source", default="auto",
-                   choices=["auto", "openai", "anthropic", "openrouter", "litellm", "focus", "generic"],
+                   choices=["auto", "openai", "anthropic", "openrouter", "litellm", "langfuse", "focus", "generic"],
                    help="format of the export (detected automatically)")
     p.add_argument("--map", help="name your columns, e.g. date=usage_day,model=engine,tokens=units,account=team")
     p.add_argument("--freq", default="D", choices=["D", "W", "MS"], help="daily (default), weekly or monthly")

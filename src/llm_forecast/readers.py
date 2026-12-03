@@ -4,7 +4,7 @@ Everything is reduced to one small table: date, provider, model, tokens, cost (o
 and account (optional: a team, project, workspace, API key or user).
 
 Supported automatically: OpenAI usage API (JSON or flattened CSV), Anthropic usage
-report (JSON or CSV), OpenRouter activity export or API, LiteLLM spend logs, FOCUS
+report (JSON or CSV), OpenRouter activity export or API, LiteLLM spend logs, Langfuse observations, FOCUS
 billing exports (AWS, Azure, Google Cloud and others), and any CSV, Excel, Parquet or
 JSON file whose columns can be matched by name or by an explicit mapping.
 """
@@ -31,16 +31,16 @@ ALIASES: Dict[str, List[str]] = {
               "model_group", "engine", "deployment", "llm", "skuid", "sku", "sku_id"],
     "provider": ["provider", "provider_name", "vendor", "publisher", "publishername",
                  "providername", "serviceprovidername", "custom_llm_provider", "api_provider"],
-    "tokens": ["tokens", "total_tokens", "totaltokens", "token_count", "tokens_total", "units",
+    "tokens": ["tokens", "total_tokens", "totaltokens", "totalusage", "token_count", "tokens_total", "units",
                "consumedquantity", "quantity"],
-    "input_tokens": ["input_tokens", "prompt_tokens", "tokens_prompt", "native_tokens_prompt",
+    "input_tokens": ["input_tokens", "prompt_tokens", "tokens_prompt", "native_tokens_prompt", "inputusage",
                      "uncached_input_tokens"],
     "output_tokens": ["output_tokens", "completion_tokens", "tokens_completion",
-                      "native_tokens_completion"],
-    "cost": ["cost", "spend", "total_cost", "usage", "amount", "billedcost", "effectivecost",
+                      "native_tokens_completion", "outputusage"],
+    "cost": ["cost", "spend", "total_cost", "totalcost", "usage", "amount", "billedcost", "effectivecost",
              "cost_usd", "usd", "price"],
     "account": ["account", "account_id", "team", "team_id", "team_alias", "project", "project_id",
-                "workspace", "workspace_id", "api_key", "api_key_id", "key_alias", "user", "user_id",
+                "workspace", "workspace_id", "api_key", "api_key_id", "key_alias", "user", "user_id", "userid",
                 "end_user", "customer", "customer_id", "app", "app_name", "tenant", "tenant_id"],
 }
 
@@ -150,6 +150,8 @@ def detect_source(columns: Iterable[str]) -> str:
         return "anthropic"
     if "num_model_requests" in cols or "input_cached_tokens" in cols:
         return "openai"
+    if {"traceid", "starttime"} <= cols and cols.intersection({"totalusage", "inputusage", "outputusage"}):
+        return "langfuse"
     if "request_id" in cols and "spend" in cols:
         return "litellm"
     if "starttime" in cols and "spend" in cols:
@@ -206,7 +208,7 @@ def load_tokens(paths, source: str = "auto", mapping: Optional[Dict[str, str]] =
     """Load token usage into columns: date, provider, model, tokens, cost.
 
     paths   : file, list of files, folder or glob pattern
-    source  : 'auto' or one of openai, anthropic, openrouter, litellm, focus, generic
+    source  : 'auto' or one of openai, anthropic, openrouter, litellm, langfuse, focus, generic
     mapping : optional {field: column}, fields date, model, provider, tokens,
               input_tokens, output_tokens, cost
     freq    : 'D' daily (default), 'W' weekly or 'MS' monthly aggregation
@@ -230,6 +232,8 @@ def load_tokens(paths, source: str = "auto", mapping: Optional[Dict[str, str]] =
 
 def _normalize_tokens(raw: pd.DataFrame, src: str, mapping) -> pd.DataFrame:
     df = raw.copy()
+    if src == "langfuse" and "type" in df:
+        df = df[df["type"] == "GENERATION"]
     if src == "focus":
         unit_col = next((c for c in df.columns if _key(c) == "consumedunit"), None)
         if unit_col is not None:
