@@ -130,3 +130,19 @@ def test_reference_numbers_on_sample():
     assert abs(r.accuracy["wape_avg28_model"] - 0.1494) < 0.002
     assert r.accuracy["backtest_origins"] == 50
     assert r.accuracy["framework_rank"] == 2
+
+
+def test_langfuse_keeps_embeddings_and_ignores_case(tmp_path):
+    rows = [
+        "traceId,type,startTime,model,inputUsage,outputUsage,totalUsage,totalCost,userId",
+        "t1,GENERATION,2026-06-01T00:00:00Z,gpt-4.1,100,20,120,0.001,team-a",
+        "t2,generation,2026-06-01T01:00:00Z,gpt-4.1,100,20,120,0.001,team-a",
+        "t3,EMBEDDING,2026-06-01T02:00:00Z,text-embedding-3-small,500,0,500,0.0001,team-a",
+        "t1,SPAN,2026-06-01T00:00:00Z,,100,20,120,0.001,team-a",
+        "t2,EVENT,2026-06-01T01:00:00Z,,0,0,0,0,team-a",
+    ]
+    path = tmp_path / "mixed.csv"
+    path.write_text("\n".join(rows) + "\n")
+    df = load_tokens(path)
+    assert df.attrs["sources"] == ["langfuse"]
+    assert df.groupby("model")["tokens"].sum().to_dict() == {"gpt-4.1": 240, "text-embedding-3-small": 500}
