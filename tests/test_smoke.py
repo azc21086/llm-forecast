@@ -2,6 +2,7 @@ import json
 import math
 import os
 from importlib import resources
+from pathlib import Path
 
 import pandas as pd
 
@@ -62,6 +63,28 @@ def test_price_check_statuses():
     assert run_price_check(credits, 3, 6, 12).status == "ALIGNED"
     usage = Plan(kind="usage", overage=3.5, cost=3.0, target_margin=0.3)
     assert run_price_check(usage, 1, 2, 4).status == "AT RISK"
+
+
+def test_langfuse_observations(tmp_path):
+    sample = Path(__file__).with_name("langfuse_observations.csv")
+    df = load_tokens(sample)
+    assert df.attrs["sources"] == ["langfuse"]
+    assert df["date"].min() == pd.Timestamp("2026-06-01")
+    assert df["date"].max() == pd.Timestamp("2026-06-02")
+    assert df.groupby(["provider", "model", "account"])["tokens"].sum().to_dict() == {
+        ("openai", "gpt-4.1", "team-a"): 1440,
+        ("anthropic", "claude-sonnet-4", "team-b"): 1800,
+    }
+    assert math.isclose(df["cost"].sum(), 0.024)
+
+    # With only input and output usage, add the two counts for each generation.
+    observations = pd.read_csv(sample).drop(columns=["totalUsage", "totalCost"])
+    path = tmp_path / "generations.json"
+    observations.to_json(path, orient="records")
+    result = load_tokens(path)
+    assert result.attrs["sources"] == ["langfuse"]
+    assert result["tokens"].sum() == 2880
+    assert result["cost"].isna().all()
 
 
 def test_openai_json_and_dayfirst_mapping(tmp_path):
