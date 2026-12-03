@@ -206,8 +206,8 @@ CITATION_TEXT = """Please cite the method if llm-forecast helps your work:
 Chopra, A. (2026). Replacement and Expansion: Forecasting LLM Token Demand Under Rapid Model
 Turnover. IEEE Access (under review). Companion code: https://doi.org/10.5281/zenodo.24575344
 
-Chopra, A. (2026). llm-forecast (version {version}) [Software].
-https://github.com/azc21086/llm-forecast
+Chopra, A. (2026). llm-forecast (version {version}) [Software]. Zenodo.
+https://doi.org/10.5281/zenodo.24765489
 
 BibTeX:
 @article{{chopra2026replacement,
@@ -221,6 +221,7 @@ BibTeX:
   title   = {{llm-forecast}},
   version = {{{version}}},
   year    = {{2026}},
+  doi     = {{10.5281/zenodo.24765489}},
   url     = {{https://github.com/azc21086/llm-forecast}}
 }}"""
 

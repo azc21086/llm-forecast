@@ -5,6 +5,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/llm-forecast)](https://pypi.org/project/llm-forecast/)
 [![Total downloads](https://static.pepy.tech/badge/llm-forecast)](https://pepy.tech/project/llm-forecast)
 [![Monthly downloads](https://img.shields.io/pypi/dm/llm-forecast)](https://pypistats.org/packages/llm-forecast)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24765489.svg)](https://doi.org/10.5281/zenodo.24765489)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/azc21086/llm-forecast/blob/main/notebooks/quickstart.ipynb)
 
 ![Example result card](docs/card_forecast.png)
@@ -125,6 +126,7 @@ Every learned quantity uses only forecast windows that had already closed. Under
 Please cite the method if you use this tool. Run `llm-forecast cite` for ready-to-paste text and BibTeX, or see `CITATION.cff`:
 
 - Chopra, A. (2026). *Replacement and Expansion: Forecasting LLM Token Demand Under Rapid Model Turnover.* IEEE Access (under review). Companion code: [10.5281/zenodo.24575344](https://doi.org/10.5281/zenodo.24575344).
+- Chopra, A. (2026). *llm-forecast* (version 0.1.0) [Software]. Zenodo. [10.5281/zenodo.24765489](https://doi.org/10.5281/zenodo.24765489)
 - Chopra, A. (2026, February 17). *Financial Planning for Agentic AI Systems: Managing Volatility in the Age of Autonomy.* California Management Review Insights.
 
 ## Privacy
