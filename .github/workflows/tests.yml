@@ -1,7 +1,10 @@
 name: tests
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   test:
+    name: unit tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -14,3 +17,34 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
       - run: pytest -q
+
+  install-as-a-user:
+    name: build, install and run like a new user
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the package exactly as it would go to PyPI
+        run: |
+          pip install build twine
+          python -m build
+          twine check dist/*
+      - name: Install the built wheel in a clean environment
+        run: |
+          python -m venv /tmp/user
+          /tmp/user/bin/pip install dist/*.whl
+      - name: Run every command a user would run
+        working-directory: /tmp
+        run: |
+          set -e
+          /tmp/user/bin/llm-forecast demo --out demo
+          SAMPLE=$(/tmp/user/bin/python -c "from importlib import resources; print(resources.files('llm_forecast') / 'data' / 'sample_usage_log.csv.gz')")
+          /tmp/user/bin/llm-forecast check "$SAMPLE"
+          /tmp/user/bin/llm-forecast run "$SAMPLE" --next 8w --out mine
+          /tmp/user/bin/llm-forecast price-check --from mine --plan seat --price 30 --units 1000 --target-margin 0.3 --yes --out price
+          /tmp/user/bin/python -m llm_forecast cite
+          for f in demo/llm_forecast/card.png demo/price_check/price_check_card.png mine/report.md mine/summary.json price/price_check.json; do
+            test -s "$f" || { echo "missing $f"; exit 1; }
+          done

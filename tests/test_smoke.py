@@ -93,3 +93,17 @@ def test_cite(capsys):
     main(["cite"])
     out = capsys.readouterr().out
     assert "Replacement and Expansion" in out and "@software" in out
+
+
+def test_reference_numbers_on_sample():
+    """Guard the method itself: if a change moves these numbers, the forecast logic changed.
+
+    Update the reference values only when the change to the method is intended.
+    """
+    r = forecast_tokens(load_tokens(SAMPLE), "28d")
+    assert math.isclose(r.total["tokens_forecast"], 166_763_611_688.6, rel_tol=0.005)
+    assert math.isclose(r.total["spend_forecast"], 255_924.59, rel_tol=0.005)
+    assert abs(r.accuracy["wape_framework_model"] - 0.1102) < 0.002
+    assert abs(r.accuracy["wape_avg28_model"] - 0.1494) < 0.002
+    assert r.accuracy["backtest_origins"] == 50
+    assert r.accuracy["framework_rank"] == 2
