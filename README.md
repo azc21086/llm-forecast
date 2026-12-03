@@ -9,7 +9,7 @@
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/azc21086/llm-forecast/blob/main/notebooks/quickstart.ipynb)
 [![Open in Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://www.kaggle.com/code/ankitchopra86/forecast-llm-tokens)
 
-![Example result card](docs/card_forecast.png)
+![Example result card](https://raw.githubusercontent.com/azc21086/llm-forecast/main/docs/card_forecast.png)
 
 ## Try it in 30 seconds
 
@@ -80,7 +80,7 @@ Error is WAPE (absolute error divided by actual volume). MASE compares against r
 llm-forecast price-check
 ```
 
-![Price check card](docs/card_price_check.png)
+![Price check card](https://raw.githubusercontent.com/azc21086/llm-forecast/main/docs/card_price_check.png)
 
 It asks a few questions (how you charge, price, allowance, overage, seats, target margin), takes usage and your cost per token from the forecast, and runs the alignment test:
 
