@@ -232,8 +232,13 @@ def load_tokens(paths, source: str = "auto", mapping: Optional[Dict[str, str]] =
 
 def _normalize_tokens(raw: pd.DataFrame, src: str, mapping) -> pd.DataFrame:
     df = raw.copy()
-    if src == "langfuse" and "type" in df:
-        df = df[df["type"] == "GENERATION"]
+    if src == "langfuse":
+        # Langfuse records usage and cost on generation and embedding observations only;
+        # spans, events and other types group work and would double count.
+        type_col = next((c for c in df.columns if _key(c) == "type"), None)
+        if type_col is not None:
+            kinds = df[type_col].astype(str).str.strip().str.upper()
+            df = df[kinds.isin(["GENERATION", "EMBEDDING"])]
     if src == "focus":
         unit_col = next((c for c in df.columns if _key(c) == "consumedunit"), None)
         if unit_col is not None:
