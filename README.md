@@ -7,6 +7,7 @@
 [![Monthly downloads](https://img.shields.io/pypi/dm/llm-forecast)](https://pypistats.org/packages/llm-forecast)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24765489.svg)](https://doi.org/10.5281/zenodo.24765489)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/azc21086/llm-forecast/blob/main/notebooks/quickstart.ipynb)
+[![Open in Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://www.kaggle.com/code/ankitchopra86/forecast-llm-tokens)
 
 ![Example result card](docs/card_forecast.png)
 
@@ -17,7 +18,7 @@ pip install llm-forecast
 llm-forecast demo
 ```
 
-The demo runs on a bundled synthetic usage log (no real company data) and writes reports, tables, a chart and shareable cards to `results/`. No install? Use the Colab button.
+The demo runs on a bundled synthetic usage log (no real company data) and writes reports, tables, a chart and shareable cards to `results/`. No install? Use the Colab button, or see it run on [Kaggle](https://www.kaggle.com/code/ankitchopra86/forecast-llm-tokens).
 
 ## Four commands
 
