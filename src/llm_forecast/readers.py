@@ -4,9 +4,10 @@ Everything is reduced to one small table: date, provider, model, tokens, cost (o
 and account (optional: a team, project, workspace, API key or user).
 
 Supported automatically: OpenAI usage API (JSON or flattened CSV), Anthropic usage
-report (JSON or CSV), OpenRouter activity export or API, LiteLLM spend logs, Langfuse observations, FOCUS
-billing exports (AWS, Azure, Google Cloud and others), and any CSV, Excel, Parquet or
-JSON file whose columns can be matched by name or by an explicit mapping.
+report (JSON or CSV), OpenRouter activity export or API, LiteLLM spend logs, Langfuse observations,
+AWS Bedrock model invocation logs, FOCUS billing exports (AWS, Azure, Google Cloud
+and others), and any CSV, Excel, Parquet or JSON file whose columns can be matched
+by name or by an explicit mapping.
 """
 
 from __future__ import annotations
@@ -81,6 +82,36 @@ def infer_provider(model: str) -> str:
     return "other"
 
 
+# Cross-Region inference profile IDs prefix the foundation model ID with a
+# geography: us.anthropic.claude-..., eu.meta.llama..., global.anthropic....
+_BEDROCK_PROFILE_PREFIXES = ("us", "eu", "apac", "ap", "au", "jp", "ca", "sa", "me", "af", "global")
+
+
+def _bedrock_model(model_id) -> tuple:
+    """(model, provider) from a Bedrock modelId.
+
+    The same model can be named three ways in invocation logs: a plain foundation
+    model ID (anthropic.claude-...), a cross-Region inference profile ID
+    (us.anthropic.claude-...) or a full ARN (arn:aws:bedrock:...:inference-profile/
+    us.anthropic.claude-... or ...:foundation-model/anthropic.claude-...). Normalise
+    all three to the foundation model ID so they group together; the provider is
+    the publisher prefix before the first dot, or "unknown" when there is none.
+    """
+    raw = str(model_id).strip()
+    m = raw
+    if m.lower().startswith("arn:"):
+        m = m.rsplit("/", 1)[-1] if "/" in m else ""
+    head, dot, _ = m.partition(".")
+    if dot and head.lower() in _BEDROCK_PROFILE_PREFIXES:
+        m = m[len(head) + 1:]
+    if not m:
+        return raw, "unknown"
+    if "." in m:
+        return m, m.split(".", 1)[0].lower()
+    provider = infer_provider(m)
+    return m, provider if provider != "other" else "unknown"
+
+
 # ----------------------------------------------------------------------------- files
 
 def _expand_paths(paths: Union[PathLike, Iterable[PathLike]]) -> List[str]:
@@ -146,6 +177,8 @@ def detect_source(columns: Iterable[str]) -> str:
     cols = {_key(c) for c in columns}
     if {"consumedquantity", "chargeperiodstart"} <= cols or {"consumedquantity", "billedcost"} <= cols:
         return "focus"
+    if "schematype" in cols or {"modelid", "input_inputtokencount"} <= cols:
+        return "bedrock"
     if "uncached_input_tokens" in cols or "starting_at" in cols:
         return "anthropic"
     if "num_model_requests" in cols or "input_cached_tokens" in cols:
@@ -208,7 +241,7 @@ def load_tokens(paths, source: str = "auto", mapping: Optional[Dict[str, str]] =
     """Load token usage into columns: date, provider, model, tokens, cost.
 
     paths   : file, list of files, folder or glob pattern
-    source  : 'auto' or one of openai, anthropic, openrouter, litellm, langfuse, focus, generic
+    source  : 'auto' or one of openai, anthropic, openrouter, litellm, langfuse, bedrock, focus, generic
     mapping : optional {field: column}, fields date, model, provider, tokens,
               input_tokens, output_tokens, cost
     freq    : 'D' daily (default), 'W' weekly or 'MS' monthly aggregation
@@ -265,6 +298,51 @@ def _normalize_tokens(raw: pd.DataFrame, src: str, mapping) -> pd.DataFrame:
         })
         out["provider"] = df[prov_col].astype(str).str.lower() if prov_col else out["model"].map(infer_provider)
         out.attrs["source"] = "focus"
+        return out
+    if src == "bedrock":
+        # AWS Bedrock model invocation logs (schema 1.0): one JSON record per request,
+        # token counts nested under input/output and flattened by read_any.
+        # https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html
+        keyed = {_key(c): c for c in df.columns}
+
+        def _counts(name: str) -> pd.Series:
+            col = keyed.get(name)
+            if col is None:
+                return pd.Series(np.nan, index=df.index, dtype=float)
+            return pd.to_numeric(df[col], errors="coerce")
+
+        # Cache reads and writes are reported as their own counts, separate from
+        # inputTokenCount, so total input is the sum of all three (nothing dropped,
+        # nothing double counted):
+        # https://docs.aws.amazon.com/bedrock/latest/userguide/monitoring-runtime-metrics.html
+        parts = pd.DataFrame({
+            "input": _counts("input_inputtokencount"),
+            "cache_read": _counts("input_cachereadinputtokencount"),
+            "cache_write": _counts("input_cachewriteinputtokencount"),
+            "output": _counts("output_outputtokencount"),
+        })
+        # min_count=1: a record with no token counts at all stays NaN (and is dropped
+        # by the tokens > 0 filter in load_tokens) instead of becoming a real zero.
+        tokens = parts.sum(axis=1, min_count=1)
+        date_col = _find(df, "date", mapping)
+        if date_col is None:
+            raise KeyError("Could not find a date column. Use --map date=<column>. "
+                           f"Columns found: {list(df.columns)}")
+        model_col = (mapping or {}).get("model") or keyed.get("modelid")
+        model_ids = df[model_col] if model_col else pd.Series("unknown", index=df.index)
+        normalised = [_bedrock_model(v) for v in model_ids.fillna("unknown")]
+        out = pd.DataFrame({
+            "date": _parse_dates(df[date_col]),
+            "model": [m for m, _ in normalised],
+            "tokens": tokens,
+            "cost": np.nan,
+        })
+        out["provider"] = [p for _, p in normalised]
+        acct_col = keyed.get("identity_arn")
+        out["account"] = (df[acct_col].astype(str).where(df[acct_col].notna(), None)
+                          if acct_col else None)
+        out = out.dropna(subset=["date"])
+        out.attrs["source"] = "bedrock"
         return out
 
     date_col = _find(df, "date", mapping)
