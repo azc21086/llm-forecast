@@ -87,6 +87,30 @@ def test_langfuse_observations(tmp_path):
     assert result["cost"].isna().all()
 
 
+def test_bedrock_invocation_logs():
+    sample = Path(__file__).with_name("bedrock_invocation_logs.jsonl")
+    df = load_tokens(sample)
+    assert df.attrs["sources"] == ["bedrock"]
+    assert df["date"].min() == pd.Timestamp("2026-06-01")
+    assert df["date"].max() == pd.Timestamp("2026-06-02")
+    assert df["account"].nunique() == 2
+    # Plain model IDs, region-prefixed inference profile IDs (us., eu., global.,
+    # apac.) and full ARNs all normalise to the same foundation model, so they
+    # group together. Cache reads and writes add to inputTokenCount, and the two
+    # records with no token counts at all are excluded rather than counted as zero.
+    assert df.groupby(["provider", "model"])["tokens"].sum().to_dict() == {
+        ("anthropic", "anthropic.claude-3-5-sonnet-20241022-v2:0"): 5950,
+        ("anthropic", "anthropic.claude-3-haiku-20240307-v1:0"): 3560,
+        ("meta", "meta.llama3-1-70b-instruct-v1:0"): 2850,
+        ("amazon", "amazon.titan-text-express-v1"): 1000,
+        ("amazon", "amazon.nova-pro-v1:0"): 1050,
+        ("mistral", "mistral.mistral-large-2402-v1:0"): 1000,
+        ("cohere", "cohere.command-r-plus-v1:0"): 400,
+    }
+    assert df["tokens"].sum() == 15810
+    assert df["cost"].isna().all()
+
+
 def test_openai_json_and_dayfirst_mapping(tmp_path):
     buckets = [{"object": "bucket", "start_time": 1767225600 + 86400 * d, "results": [
         {"object": "organization.usage.completions.result", "input_tokens": 1000 + d, "output_tokens": 200,
