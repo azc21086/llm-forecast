@@ -7,9 +7,15 @@ description: Forecast LLM token usage and spend by model and provider for any ho
 
 Run the `llm-forecast` tool instead of estimating forecasts or margins yourself. It produces auditable numbers and a backtest on the user's own history. Your job is to run it, read the JSON outputs and explain them.
 
+## Before installing and reading data
+
+- Install the fixed release only: `pip install llm-forecast==0.1.0`, preferably inside a virtual environment. The `--with-ml` option also needs `scikit-learn`.
+- On the user's own machine, get their approval before any install.
+- Let the user know that printed results, and any file you open to explain them, are added to the chat. Ask them to strip names, email addresses and API keys from the export beforehand.
+
 ## Steps
 
-1. Install if needed: `pip install llm-forecast` (add `scikit-learn` for `--with-ml`).
+1. Install if needed, following the rules under Before installing and reading data.
 2. Check the data first: `llm-forecast check <file>`. Confirm the date range, models, accounts and totals with the user. If a column was missed, rerun with `--map date=<col>,model=<col>,tokens=<col>,account=<col>`.
 3. Forecast: `llm-forecast run <file> --next <30d|8w|3m> --out results/llm_forecast`.
    - If a model launch is announced, add `--launch-prob 1`; if none is expected, `--launch-prob 0`.
