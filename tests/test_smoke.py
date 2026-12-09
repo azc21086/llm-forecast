@@ -9,6 +9,7 @@ import pandas as pd
 from llm_forecast import account_segments, forecast_tokens, load_tokens
 from llm_forecast.cli import main
 from llm_forecast.forecast import diebold_mariano, parse_horizon
+from llm_forecast.readers import describe
 from llm_forecast.price import Plan, break_even, run_price_check
 
 SAMPLE = str(resources.files("llm_forecast") / "data" / "sample_usage_log.csv.gz")
@@ -146,3 +147,55 @@ def test_langfuse_keeps_embeddings_and_ignores_case(tmp_path):
     df = load_tokens(path)
     assert df.attrs["sources"] == ["langfuse"]
     assert df.groupby("model")["tokens"].sum().to_dict() == {"gpt-4.1": 240, "text-embedding-3-small": 500}
+
+
+def _litellm_spendlogs(tmp_path, rows):
+    p = tmp_path / "spendlogs.csv"
+    pd.DataFrame(rows).to_csv(p, index=False)
+    return p
+
+
+def test_litellm_blank_model_falls_back_to_model_group(tmp_path):
+    days = pd.date_range("2026-01-01", periods=4).astype(str)
+    rows = [dict(request_id=f"{d}{i}", startTime=d, model=m, model_group="team-gpt", api_key=k, user="",
+                 team_id=None, total_tokens=100, prompt_tokens=60, completion_tokens=40, spend=0.01)
+            for d in days for i, (m, k) in enumerate([("", "sk-a"), ("gpt-4o", "sk-b")])]
+    df = load_tokens(_litellm_spendlogs(tmp_path, rows))
+    assert "unknown" not in set(df["model"])
+    assert "team-gpt" in set(df["model"])
+
+
+def test_litellm_empty_team_id_falls_back_to_api_key(tmp_path):
+    days = pd.date_range("2026-01-01", periods=4).astype(str)
+    rows = [dict(request_id=f"{d}{k}", startTime=d, model="gpt-4o", model_group="gpt-4o", api_key=k, user="",
+                 team_id=None, total_tokens=100, prompt_tokens=60, completion_tokens=40, spend=0.01)
+            for d in days for k in ("sk-a", "sk-b")]
+    df = load_tokens(_litellm_spendlogs(tmp_path, rows))
+    assert df["account"].nunique() == 2
+
+
+def test_zero_token_spend_is_reported_not_silent(tmp_path):
+    days = pd.date_range("2026-01-01", periods=4).astype(str)
+    rows = [dict(request_id=f"{d}", startTime=d, model="gpt-4o", model_group="gpt-4o", api_key="sk-a", user="",
+                 team_id=None, total_tokens=100, prompt_tokens=60, completion_tokens=40, spend=0.01) for d in days]
+    rows.append(dict(request_id="img", startTime=days[0], model="gpt-image-1", model_group="gpt-image-1",
+                     api_key="sk-a", user="", team_id=None, total_tokens=0, prompt_tokens=0,
+                     completion_tokens=0, spend=0.5))
+    df = load_tokens(_litellm_spendlogs(tmp_path, rows))
+    assert "gpt-image-1" not in set(df["model"])
+    assert df.attrs["zero_token_rows"] == 1 and abs(df.attrs["zero_token_spend"] - 0.5) < 1e-9
+    assert "spend but no tokens" in describe(df)
+
+
+def test_litellm_daily_cache_columns(tmp_path):
+    days = pd.date_range("2026-01-01", periods=4).astype(str)
+    base = dict(model="claude-sonnet", model_group="claude-sonnet", custom_llm_provider="anthropic",
+                api_key="k", user_id="u", completion_tokens=50, cache_creation_input_tokens=0, spend=0.02)
+    # prompt smaller than cache reads: cache is separate, so it is added
+    split = pd.DataFrame([dict(base, date=d, prompt_tokens=100, cache_read_input_tokens=900) for d in days])
+    p1 = tmp_path / "daily_split.csv"; split.to_csv(p1, index=False)
+    assert load_tokens(p1)["tokens"].iloc[0] == 1050
+    # prompt already includes cache reads: no double count
+    incl = pd.DataFrame([dict(base, date=d, prompt_tokens=1000, cache_read_input_tokens=900) for d in days])
+    p2 = tmp_path / "daily_incl.csv"; incl.to_csv(p2, index=False)
+    assert load_tokens(p2)["tokens"].iloc[0] == 1050
