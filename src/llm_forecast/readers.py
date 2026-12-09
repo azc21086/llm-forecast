@@ -174,6 +174,48 @@ def _find(df: pd.DataFrame, field: str, mapping: Optional[Dict[str, str]] = None
     return None
 
 
+def _blank(s: pd.Series) -> pd.Series:
+    """True where a value is missing or an empty or whitespace-only string."""
+    return s.isna() | s.astype(str).str.strip().isin(["", "nan", "None", "<NA>"])
+
+
+def _matches(df: pd.DataFrame, field: str) -> List[str]:
+    """All columns matching a field's aliases, in alias priority order."""
+    keyed = {_key(c): c for c in df.columns}
+    found: List[str] = []
+    for alias in ALIASES.get(field, []):
+        if alias in keyed and keyed[alias] not in found:
+            found.append(keyed[alias])
+    return found
+
+
+def _model_series(df: pd.DataFrame, mapping: Optional[Dict[str, str]]) -> pd.Series:
+    """Model name per row. Blank values fall back to the next model-like column, such as model_group."""
+    cols = [_find(df, "model", mapping)] if mapping and "model" in mapping else _matches(df, "model")
+    out = pd.Series(np.nan, index=df.index, dtype=object)
+    for c in cols:
+        gap = _blank(out)
+        out = out.where(~gap, df[c].where(~_blank(df[c]), np.nan))
+    return out.fillna("unknown").astype(str)
+
+
+def _account_series(df: pd.DataFrame, mapping: Optional[Dict[str, str]]) -> Optional[pd.Series]:
+    """Account per row, taken from the first matching column that actually separates rows.
+
+    A column that is empty or constant (for example team_id when keys are not assigned to teams)
+    is skipped in favour of the next one, such as api_key or user.
+    """
+    if mapping and "account" in mapping:
+        cols = [_find(df, "account", mapping)]
+    else:
+        cols = _matches(df, "account")
+    for c in cols:
+        vals = df[c].where(~_blank(df[c]), np.nan)
+        if vals.nunique(dropna=True) >= 2 or (mapping and "account" in mapping):
+            return vals.astype(str).where(vals.notna(), None)
+    return None
+
+
 def _parse_dates(s: pd.Series) -> pd.Series:
     if pd.api.types.is_numeric_dtype(s):
         unit = "ms" if s.dropna().astype(float).median() > 1e11 else "s"
@@ -225,8 +267,13 @@ def load_tokens(paths, source: str = "auto", mapping: Optional[Dict[str, str]] =
         df["account"] = None
     keys = ["date", "provider", "model"] + (["account"] if df["account"].notna().any() else [])
     out = df.groupby(keys, as_index=False, dropna=False)[["tokens", "cost"]].sum(min_count=1)
-    out = out[out["tokens"] > 0].sort_values(keys).reset_index(drop=True)
+    empty = out["tokens"].fillna(0) <= 0
+    skipped_cost = float(out.loc[empty, "cost"].sum()) if out["cost"].notna().any() else 0.0
+    skipped_rows = int((empty & (out["cost"].fillna(0) > 0)).sum())
+    out = out[~empty].sort_values(keys).reset_index(drop=True)
     out.attrs["sources"] = sorted({f.attrs.get("source", "generic") for f in frames})
+    out.attrs["zero_token_spend"] = skipped_cost
+    out.attrs["zero_token_rows"] = skipped_rows
     return out
 
 
@@ -293,6 +340,15 @@ def _normalize_tokens(raw: pd.DataFrame, src: str, mapping) -> pd.DataFrame:
                 match = next((c for c in df.columns if _key(c) == part), None)
                 if match:
                     tokens = tokens + pd.to_numeric(df[match], errors="coerce").fillna(0)
+        elif src == "litellm" or in_col is not None:
+            # LiteLLM daily tables split cache reads and writes into their own columns. Providers
+            # differ on whether prompt_tokens already includes them, so add them only on rows
+            # where the prompt count is smaller than the cache count, which proves it excludes them.
+            parts = [c for c in df.columns if _key(c) in EXTRA_INPUT_PARTS[:1] + EXTRA_INPUT_PARTS[3:]]
+            if parts and in_col:
+                cache = sum(pd.to_numeric(df[c], errors="coerce").fillna(0) for c in parts)
+                prompt = pd.to_numeric(df[in_col], errors="coerce").fillna(0)
+                tokens = tokens + cache.where((cache > 0) & (prompt < cache), 0)
     else:
         raise KeyError("Could not find token columns. Use --map tokens=<column>, or "
                        "input_tokens=<column>,output_tokens=<column>. "
@@ -300,8 +356,7 @@ def _normalize_tokens(raw: pd.DataFrame, src: str, mapping) -> pd.DataFrame:
 
     cost_col = _find(df, "cost", mapping)
     prov_col = _find(df, "provider", mapping)
-    acct_col = _find(df, "account", mapping)
-    model = df[model_col].fillna("unknown").astype(str)
+    model = _model_series(df, mapping) if model_col != "__model" else df[model_col].astype(str)
     out = pd.DataFrame({
         "date": _parse_dates(df[date_col]),
         "model": model,
@@ -313,7 +368,7 @@ def _normalize_tokens(raw: pd.DataFrame, src: str, mapping) -> pd.DataFrame:
     if not prov_col and src in ("openai", "anthropic"):
         out["provider"] = src
     out["provider"] = out["provider"].fillna(out["model"].map(infer_provider))
-    out["account"] = df[acct_col].astype(str).where(df[acct_col].notna(), None) if acct_col else None
+    out["account"] = _account_series(df, mapping)
     out = out.dropna(subset=["date"])
     out.attrs["source"] = src
     return out
@@ -341,6 +396,9 @@ def describe(df: pd.DataFrame) -> str:
         lines.append(f"Total tokens: {df['tokens'].sum():,.0f}")
         if df["cost"].notna().any():
             lines.append(f"Total cost: ${df['cost'].sum():,.2f}")
+        if df.attrs.get("zero_token_rows"):
+            lines.append(f"Left out of the token series: {df.attrs['zero_token_rows']} date and model groups with "
+                         f"spend but no tokens (${df.attrs['zero_token_spend']:,.2f}), such as image, audio or fee rows")
         top = (df.groupby(["provider", "model"])["tokens"].sum().sort_values(ascending=False).head(10))
         lines.append("Top models by tokens:")
         for (p, m), v in top.items():
