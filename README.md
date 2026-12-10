@@ -43,6 +43,7 @@ The format is detected automatically:
 | OpenRouter | Activity export (CSV) or the activity API |
 | LiteLLM | Spend logs (CSV or JSON) |
 | Langfuse | Observations table export (CSV or JSON), using generation and embedding rows |
+| AWS Bedrock | Model invocation logs (JSON lines from S3 or CloudWatch Logs) |
 | AWS, Azure, Google Cloud and other FOCUS billing exports | The FOCUS cost and usage file; token rows are picked out automatically |
 | Anything else | Any CSV, Excel, Parquet or JSON file with a date, a model and a token count |
 
