@@ -1,0 +1,12 @@
+{"cost": 0, "timespan": "2026-06-01T00:00:00Z/2026-06-03T00:00:00Z", "interval": "P1D", "value": [
+ {"id": "/subscriptions/x/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/aoai/providers/Microsoft.Insights/metrics/ProcessedPromptTokens", "type": "Microsoft.Insights/metrics", "name": {"value": "ProcessedPromptTokens", "localizedValue": "Processed Prompt Tokens"}, "unit": "Count", "timeseries": [
+   {"metadatavalues": [{"name": {"value": "ModelDeploymentName", "localizedValue": "Model Deployment Name"}, "value": "gpt-4o-prod"}], "data": [{"timeStamp": "2026-06-01T00:00:00Z", "total": 12000.0}, {"timeStamp": "2026-06-02T00:00:00Z", "total": 15000.0}]},
+   {"metadatavalues": [{"name": {"value": "ModelDeploymentName"}, "value": "gpt-4o-mini"}], "data": [{"timeStamp": "2026-06-01T00:00:00Z", "total": 3000.0}]}]},
+ {"name": {"value": "GeneratedTokens", "localizedValue": "Generated Completion Tokens"}, "unit": "Count", "timeseries": [
+   {"metadatavalues": [{"name": {"value": "ModelDeploymentName"}, "value": "gpt-4o-prod"}], "data": [{"timeStamp": "2026-06-01T00:00:00Z", "total": 4000.0}, {"timeStamp": "2026-06-02T00:00:00Z", "total": 5000.0}]},
+   {"metadatavalues": [{"name": {"value": "ModelDeploymentName"}, "value": "gpt-4o-mini"}], "data": [{"timeStamp": "2026-06-01T00:00:00Z", "total": 1000.0}]}]},
+ {"name": {"value": "TokenTransaction", "localizedValue": "Processed Inference Tokens"}, "unit": "Count", "timeseries": [
+   {"metadatavalues": [{"name": {"value": "ModelDeploymentName"}, "value": "gpt-4o-prod"}], "data": [{"timeStamp": "2026-06-01T00:00:00Z", "total": 16000.0}, {"timeStamp": "2026-06-02T00:00:00Z", "total": 20000.0}]}]},
+ {"name": {"value": "AzureOpenAIRequests"}, "unit": "Count", "timeseries": [
+   {"metadatavalues": [{"name": {"value": "ModelDeploymentName"}, "value": "gpt-4o-prod"}], "data": [{"timeStamp": "2026-06-01T00:00:00Z", "total": 42.0}]}]}
+]}

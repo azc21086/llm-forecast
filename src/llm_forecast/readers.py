@@ -5,7 +5,8 @@ and account (optional: a team, project, workspace, API key or user).
 
 Supported automatically: OpenAI usage API (JSON or flattened CSV), Anthropic usage
 report (JSON or CSV), OpenRouter activity export or API, LiteLLM spend logs, Langfuse observations,
-AWS Bedrock model invocation logs, FOCUS billing exports (AWS, Azure, Google Cloud
+AWS Bedrock model invocation logs, Azure Monitor metrics exports for Azure OpenAI
+(az monitor metrics list JSON), FOCUS billing exports (AWS, Azure, Google Cloud
 and others), and any CSV, Excel, Parquet or JSON file whose columns can be matched
 by name or by an explicit mapping.
 """
@@ -133,8 +134,63 @@ def _expand_paths(paths: Union[PathLike, Iterable[PathLike]]) -> List[str]:
     return out
 
 
+# Azure Monitor metric names for Azure OpenAI token usage (Microsoft.CognitiveServices/
+# accounts): ProcessedPromptTokens = input, GeneratedTokens = output,
+# TokenTransaction = input + output. Dimensions: ModelDeploymentName / ModelName.
+_AZURE_TOKEN_METRICS = {
+    "processedprompttokens": "input_tokens",
+    "generatedtokens": "output_tokens",
+    "tokentransaction": "tokens",
+}
+
+
+def _flatten_azure_metrics(obj):
+    """Flatten `az monitor metrics list` JSON for an Azure OpenAI resource.
+
+    Shape: {value: [{name: {value: <metric>}, timeseries: [{metadatavalues:
+    [{name: {value: ModelDeploymentName}, value: <deployment>}], data:
+    [{timeStamp, total}]}]}]}. Returns None when obj is not that shape.
+    TokenTransaction (the total) is dropped when the prompt/generated split is
+    also present, so tokens are not double counted.
+    """
+    if not isinstance(obj, dict) or not isinstance(obj.get("value"), list):
+        return None
+    series = []
+    for metric in obj["value"]:
+        if not isinstance(metric, dict) or not isinstance(metric.get("timeseries"), list):
+            return None
+        name = metric.get("name")
+        name = name.get("value") if isinstance(name, dict) else name
+        field = _AZURE_TOKEN_METRICS.get(_key(name or "").replace("_", ""))
+        if field is None:
+            continue
+        for ts in metric["timeseries"]:
+            dims = {}
+            for mv in ts.get("metadatavalues") or []:
+                dim = mv.get("name")
+                dim = dim.get("value") if isinstance(dim, dict) else dim
+                if dim:
+                    dims[_key(dim).replace("_", "")] = mv.get("value")
+            model = dims.get("modelname") or dims.get("modeldeploymentname") or "azure-openai"
+            for point in ts.get("data") or []:
+                if point.get("total") is None:
+                    continue
+                series.append((field, {"date": point.get("timeStamp"), "model": model,
+                                       "provider": "azure-openai", "azure_metric": name,
+                                       field: point["total"]}))
+    if not series:
+        return None
+    fields = {f for f, _ in series}
+    if "tokens" in fields and fields & {"input_tokens", "output_tokens"}:
+        series = [(f, r) for f, r in series if f != "tokens"]
+    return pd.DataFrame([r for _, r in series])
+
+
 def _flatten_buckets(obj) -> pd.DataFrame:
     """OpenAI and Anthropic usage APIs return {data: [{start, results: [...]}, ...]}."""
+    azure = _flatten_azure_metrics(obj)
+    if azure is not None:
+        return azure
     buckets = obj.get("data", obj) if isinstance(obj, dict) else obj
     if isinstance(buckets, list):
         buckets = [_drop_bodies(b) for b in buckets]
@@ -238,6 +294,8 @@ def _read_any(path: PathLike) -> pd.DataFrame:
 
 def detect_source(columns: Iterable[str]) -> str:
     cols = {_key(c) for c in columns}
+    if "azure_metric" in cols:
+        return "azure"
     if {"consumedquantity", "chargeperiodstart"} <= cols or {"consumedquantity", "billedcost"} <= cols:
         return "focus"
     if "schematype" in cols or {"modelid", "input_inputtokencount"} <= cols:
@@ -420,7 +478,7 @@ def load_tokens(paths, source: str = "auto", mapping: Optional[Dict[str, str]] =
     paths   : file, list of files, folder or glob pattern, or a table object (a pandas
               DataFrame, or anything with .to_pandas(), such as Polars, PyArrow, Spark, Dask
               or DuckDB results), or a list mixing these
-    source  : 'auto' or one of openai, anthropic, openrouter, litellm, langfuse, bedrock, focus, generic
+    source  : 'auto' or one of openai, anthropic, openrouter, litellm, langfuse, bedrock, azure, focus, generic
     mapping : optional {field: column}, fields date, model, provider, tokens,
               input_tokens, output_tokens, cost
     freq    : 'D' daily (default), 'W' weekly or 'MS' monthly aggregation

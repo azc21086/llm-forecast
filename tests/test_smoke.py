@@ -88,6 +88,20 @@ def test_langfuse_observations(tmp_path):
     assert result["cost"].isna().all()
 
 
+def test_azure_openai_metrics():
+    sample = Path(__file__).with_name("azure_openai_metrics.json")
+    df = load_tokens(sample)
+    assert df.attrs["sources"] == ["azure"]
+    # ProcessedPromptTokens + GeneratedTokens per deployment; TokenTransaction
+    # (the same total) and AzureOpenAIRequests must not double count.
+    assert df.groupby(["provider", "model"])["tokens"].sum().to_dict() == {
+        ("azure-openai", "gpt-4o-prod"): 36000,
+        ("azure-openai", "gpt-4o-mini"): 4000,
+    }
+    assert df["date"].min() == pd.Timestamp("2026-06-01")
+    assert df["date"].max() == pd.Timestamp("2026-06-02")
+
+
 def test_bedrock_invocation_logs():
     sample = Path(__file__).with_name("bedrock_invocation_logs.jsonl")
     df = load_tokens(sample)
